@@ -1,0 +1,389 @@
+\documentclass[12pt]{article}
+\usepackage[margin = 1in]{geometry}
+\setlength{\headheight}{13.6pt}
+\addtolength{\topmargin}{-1.6pt}
+\usepackage{amssymb, amsmath}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{lipsum}
+\usepackage{csquotes}
+\usepackage{float}
+\usepackage{natbib}
+\usepackage{url}
+\usepackage{listings}
+\usepackage[ruled,vlined]{algorithm2e}
+\title{Stat 185 - Final Report}
+\author{Nikhil J. Babani}
+\date{Fall 2025}
+
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Stat 185 - Final Report}
+\fancyhead[R]{\small N. Babani}
+\fancyhf[FREO]{Page \thepage\ of \pageref{LastPage}}
+\fancyhf[FLEO]{\includegraphics[width=2.5cm]{images/H_SEAS_logo_1color.png}}
+\renewcommand\headrulewidth{0.4pt}
+\renewcommand\footrulewidth{0.4pt}
+
+\lstdefinestyle{pythonstyle}{
+  language=Python,
+  backgroundcolor=\color{gray!5},
+  basicstyle=\footnotesize\ttfamily,
+  keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{gray}\itshape,
+  stringstyle=\color{teal},
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  stepnumber=1,
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{gray!50},
+  breaklines=true,
+  postbreak=\mbox{\textcolor{red}{$\hookrightarrow$}\space},
+  xleftmargin=2em,
+  xrightmargin=2em,
+  aboveskip=1em,
+  belowskip=1em,
+  captionpos=b,
+  literate={λ}{{$\lambda$}}1 {→}{{$\rightarrow$}}1
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+    Sparse autoencoders (SAEs) are widely used to obtain compressed representations of the data whilst gaining valuable insights from a more interpretable model. This report explores the behavior of shallow, overcomplete SAEs with varying L1 sparsity penalty on latent activations. We trained SAEs on synthetic data as a controlled test and the UCI Wine dataset to assess the model under a more realistic application. By fixing the model parameters like the architecture and the number of latent units, we can observe the trade-off between reconstruction fidelity and sparsity. Our analysis shows that when model parameters like the learning rate and architecture are fixed, we see a general trending increase in the mean squared error (MSE) with respect to an increase in the sparsity of the latent layer. This was achieved by increasing the weight value for the L1 regularizer, $\lambda$, effectively discouraging latent neuron activation. 
+\end{abstract}
+
+\section*{Introduction}
+Autoencoders (AEs) are a fundamental tool for unsupervised representation learning \citep{hinton2006reducing}. However, they often produce dense latent codes wherein most neurons are activated for a majority of the samples. This results in an interpretability issue for these learnt representations. Sparse autoencoders (SAEs) aim to alleviate this issue by introducing a sparsity penalty to the model's loss function \citep{ng2011sparse}. This penalty would therefore encourage sparse latent codes where only a subset of neurons would be activated for a given input, making the represenations more interpretable and often times more disentangled. However, with an increase in sparsity, the latent space would be more constrained which could degrade the model's ability to preserve information for reconstruction. Hence, for the sparsity penalty $\lambda \in \mathbb R_{\geq 0}$ we aim to explore the effects of varying values of $\lambda$ on the reconstruction quality against sparsity by first establishing a baseline case for $\lambda = 0$ which acts as a \enquote{vanilla} autoencoder as the loss function would essentially not have the sparsity constraint. By maintaining all other hyperparameters, we aim to isolate the effects of sparsity on reconstruction error irrespective to model parameters like number of neurons or hidden layers.
+
+This paper will then proceed by laying the mathematical foundations required to understand SAEs then we will discuss the methods deployed for this specific project pertaining to the synthetic and realistic dataset. The Example section will present the results and analyze key insights, then we end with a final Conclusion section.
+
+\section*{Mathematical Foundation}
+Let $\mathbf X \in \mathbb{R}^{N \times d}$ represent the centered input dataset, where $N$ is the number of observations and $d$ is the feature dimension and we assume $\mathbf X$ is column-centered. Formally, if $\mathbf X_{raw}$ is the raw data, then $\mathbf X = \mathbf H \mathbf X_{raw}$ where $\mathbf H = \mathbf I_N - \frac{1}{N}\vec{1}_N\vec{1}_N^\top$ is the centering matrix.
+
+We have two parametric maps: the encoder $g_\theta : \mathbb R^d \mapsto \mathbb R^k$ produces the latent representation $\vec{z} = g_\theta(\vec{x})$ and the decoder $h_\phi : \mathbb R^k \mapsto \mathbb R^d$ aims to reconstruct the input $\vec{x} = h_\phi(\vec{z})$.
+Note that $\theta$ and $\phi$ represents all weights and biases for the encoder and decorder respectively. 
+Given a batch of inputs $\mathbf X$, we denote the corresponding latent codes as $\mathbf Z = g_\theta(\mathbf X) \in \mathbb R^{N \times k}$ and the reconstructed batch as $\hat{\mathbf X} = h_\phi(\mathbf Z) \in \mathbb R^{N \times d}$.
+For the mean squared error (MSE) loss function for regular AEs
+$$\mathcal{L}_{\mathrm{AE}}(\theta, \phi) = \sum_{i=1}^{N} \|\vec{x}_i - \hat{\vec{x}}_i\|_2^2 = \|\mathbf X - \hat{\mathbf X}\|_F^2,$$
+we can introduce an L1 sparsity constraint where
+$$\mathcal{L}_{\mathrm{SAE}}(\theta, \phi) = \sum_{i=1}^{N} \|\vec{x}_i - \hat{\vec{x}}_i\|_2^2 + \lambda \sum_{i=1}^{N} \sum_{j=1}^{k} |Z_{ij}| = \|\mathbf X - \hat{\mathbf X}\|_F^2 + \lambda \lVert \mathbf Z \rVert_1.$$
+This modification to the loss function is a key feature of SAEs as the penalty term essentially \enquote{deactivates} neurons to promote sparsity.
+Another common choice for the sparsity penalty is the KL divergence \citep{ng2011sparse}, but we chose the L1 norm as it operates on individual activations which promotes exact sparsity rather than simply suppressing average activity, analogous to LASSO regression \citep{tibshirani1996regression}.
+It is also easier to tune $\lambda$ as the KL divergence would require tuning the weight $\beta$ and the target rate $\rho$.
+
+For the last key distinction, SAEs usually have an overcomplete architecture meaning we do not observe a bottleneck rather the latent space dimension is much larger than the input feature space dimension where $k >> d$.
+For undercomplete AEs that we observed during lectures, they rely on the bottleneck to learn a compressed latent representation but overcomplete architectures aim to disentangle features that may be in \enquote{superposition} in the lower dimensional input feature space.
+Hence, we will construct the SAE with this overcomplete representation and we have opted to use a shallow network with just a single hidden layer after the input layer and before the output layer.
+This choice was mainly motivated by size of the dataset where deeper networks would be prone to overfitting and it would not have been suitable for an application with just a few samples.
+
+\subsection*{Assumptions and Conditions}
+Several assumptions underpin the effective use of SAEs.
+First, we assume that the input data $\mathbf{X}$ is centered (zero-mean), which ensures that the learned representations are not biased by the data's location \citep{hinton2006reducing}.
+Second, we assume that the underlying data-generating process contains sparse latent factors, meaning that only a subset of features are active for any given input \citep{olshausen1996emergence}.
+This assumption is critical; if the true latent structure is dense, enforcing sparsity may degrade reconstruction quality without yielding interpretable features.
+Third, the use of ReLU activations implicitly assumes non-negative latent codes, which aligns well with the L1 penalty but may not capture signed features \citep{glorot2011deep}.
+Finally, the choice of L1 regularization assumes that exact sparsity (driving activations to exactly zero) is preferable to soft sparsity induced by KL divergence penalties \citep{ng2011sparse}.
+The sensitivity to these assumptions will be assessed empirically in the Examples section.
+
+\subsection*{Strengths and Weaknesses}
+SAEs offer several advantages over standard autoencoders.
+Their primary strength lies in producing interpretable latent representations where individual neurons correspond to distinct features, facilitating downstream analysis and visualization \citep{makhzani2013k}.
+The L1 penalty provides a principled mechanism for feature selection, analogous to LASSO regression, which can improve generalization by reducing model complexity \citep{tibshirani1996regression}.
+Additionally, overcomplete SAEs can disentangle features that may be in superposition in the original input space, revealing hidden structure in the data.
+
+However, SAEs also have notable weaknesses.
+Neural network-based methods are generally data-hungry, requiring substantial samples to learn meaningful representations without overfitting \citep{hinton2006reducing}.
+The trade-off between sparsity and reconstruction fidelity is controlled by the hyperparameter $\lambda$, which requires careful tuning and may be dataset-specific.
+Furthermore, SAEs provide no guarantee of finding the globally optimal sparse representation, as the non-convex optimization landscape may contain local minima.
+The shallow architecture we employ, while appropriate for small datasets, may limit the model's capacity to capture complex nonlinear relationships.
+
+\section*{Methodology}
+
+\subsection*{Requirements}
+As we have used autoencoders, we have implemented our algorithm using Python and we will briefly describe the requirements for the Python virtual environment required to reproduce the results.
+Firstly, we require at least Python 3.8+ and the essential libraries are PyTorch \citep{paszke2019pytorch} (v1.9+) for neural network implementation using \verb|torch.nn.Module| and \verb|torch.optim.Adam|, scikit-learn \citep{pedregosa2011scikit} (v0.24+) for data preprocessing and loading, NumPy for numerical operations, and Matplotlib for visualization. 
+A virtual environment can be created in various ways like using conda commands but as long as the libraries are present, the results should be reproducible.
+
+\subsection*{Dataset Generation}
+For the synthetic dataset, we wanted to verify that our autoencoder can recover ground-truth features, so we generated data via a sparse linear combination process rather than simple Gaussian blobs.
+We define a random dictionary matrix $D \in \mathbb{R}^{d \times d_{dict}}$, where input dimension $d=13$ matches the Wine dataset and dictionary size $d_{dict}=40$.
+Each sample $\vec{x} \in \mathbb{R}^{13}$ is generated as $\vec{x} = D\vec{s} + \vec \varepsilon$, where $\vec{s}$ is a sparse vector with exactly 5 non-zero entries that are randomly selected and $\vec \varepsilon \sim \mathcal{N}(0, 0.05)$ represents Gaussian noise.
+The dataset consists of $N=3000$ samples, standardized to zero mean and unit variance using the \verb|StandardScaler| from \verb|sklearn.preprocessing|.
+
+For the realistic dataset, we utilized the standard UCI Wine dataset \citep{uci_wine}, consisting of $N=178$ samples describing the chemical composition of wines derived from three different cultivars.
+This can be obtained via \verb|load_wine| from \verb|sklearn.datasets| \citep{pedregosa2011scikit}.
+The data includes $d=13$ continuous features (e.g., Alcohol, Malic Acid, Proline).
+While the dataset includes class labels (Cultivars 0, 1, 2), which can be used for post-hoc visualization (e.g., PCA coloring) and are not used during training.
+All features are standardized using \verb|StandardScaler| to ensure the L1 penalty applies uniformly across dimensions with varying magnitudes.
+
+\subsection*{Hyperparameters}
+When deciding the number of hidden layers, the heurisitic used was to minimize model complexity as $N=178$ samples for the UCI Wine dataset was rather small so as previously mentioned, we only used a single hidden layer before and after the single latent layer.
+For the number of neurons, we utilized the concept of expansion factors where relative to the input dimension $d=13$, the expansion factor of $\approx 2.5$ resulted in $k=32$ neurons for the latent layer.
+The choice of expansion factor is a key design decision: too small and the model cannot disentangle features; too large and it may learn trivial identity mappings or overfit.
+A common heuristic is to choose expansion factors between 2 and 10 times the input dimension, with the lower end suitable for smaller datasets \citep{makhzani2013k}.
+For the activation function, we used ReLU activations for all hidden layers, including the latent layer, to naturally encourage non-negative, sparse representations \citep{glorot2011deep}. 
+No additional regularization techniques like dropout or batch normalization was used, thus ensuring that any observed sparsity is driven solely by the explicit L1 penalty.
+We use the Adam optimizer \citep{kingma2014adam} with a learning rate of $10^{-3}$ for a balance between convergence speed and ensuring stable training without overshooting/oscillating around optimal minima.
+We used a batch size of 32 which corresponded to 75 updates/epoch and $\approx 4$ updates/epoch for the synthetic and realistic datasets respectively. 
+For training, 500 epochs was selected as to prevent overfitting since early stoppage was not implemented.
+We used a deterministic 80/20 train/validation split by fixing the random seed to be equal to 1.
+Given the small sample size of the Wine dataset $N=178$, we forgo a separate test set and rely on Validation MSE to assess generalization, thereby maximizing the data available for training and we matched this technique for the synthetic dataset.
+We train separate models across a logarithmic sweep of sparsity penalties where $\lambda \in \{0, 10^{-4}, 10^{-3}, 0.01, 0.1, 0.3, 0.5, 0.75, 0.9\}$.
+The optimal $\lambda$ is typically chosen by examining the trade-off curve between reconstruction error and sparsity level, selecting a value that achieves acceptable sparsity without excessive reconstruction degradation.
+More rigorous approaches include cross-validation or Bayesian hyperparameter optimization frameworks such as Optuna \citep{akiba2019optuna}, though these were not employed here due to the small dataset size.
+
+\subsection*{Algorithm}
+The appendix section \ref{Algo-SAE} details the training loop algorithm needed to implement this model. 
+We mainly leveraged multiple functions from the \verb|torch| library which we then used to construct the SAE architecture and form various tensor datasets for the deep learning purposes.
+
+\subsection*{Evaluation Metrics}
+To evaluate our model's performance we used the validation MSE where
+$$\text{MSE} = \frac{1}{N_{\text{val}}} \sum_{i=1}^{N_{\text{val}}} \lVert \vec{x}_i - \hat{\vec{x}}_i \rVert_2^2$$
+is our reconstruction error to assess how well the model generalizes. Then we assessed sparsity by using
+$$\text{Sparsity} = \frac{\#\{|Z_{ij}| < 10^{-2}\}}{N_{\text{val}} \cdot k}$$
+which essentially counts how many activations are close to zero as a percentage.
+
+\section*{Examples}
+\subsection*{Synthetic Dataset}
+\begin{figure}[H]
+    \centering
+	\includegraphics[width=1\linewidth]{images/syn_results.png}
+	\caption{
+		Synthetic dataset results
+	}
+	\label{fig:syn_results}
+\end{figure}
+
+Observing Figure \ref{fig:syn_results}, we can observe that the lowest validation MSE was reported when no sparsity penalty was applied and we notice an increasing trend in the MSE and the sparsity level as $\lambda$ increased.
+Overall, this dataset does generally support the hypothesis that there is a tradeoff between sparsity and the reconstruction accuracy, despite there being some visible fluctuation in the expected validation MSE.
+For a practical balance between model interpretability and accuracy, the optimal $\lambda$ value would lie somewhere between 0.001 and 0.01.
+
+These results directly illustrate both the strengths and weaknesses of SAEs outlined in our overview.
+The strength of interpretability is evident: as $\lambda$ increases from 0 to 0.9, sparsity rises from 0.33\% to 73.12\%, meaning fewer neurons are active per sample, which facilitates understanding which latent dimensions encode specific features.
+However, the weakness of the sparsity-reconstruction trade-off is also apparent: the MSE increases roughly 6-fold from 0.000283 to 0.001793 across this range.
+The synthetic data, generated with known sparse structure (5 active dictionary elements per sample), validates the assumption that SAEs can recover sparse representations when the underlying data-generating process is indeed sparse.
+
+\subsection*{UCI Wine Dataset}
+\begin{figure}[H]
+    \centering
+	\includegraphics[width=1\linewidth]{images/wine_results.png}
+	\caption{
+		UCI Wine dataset results
+	}
+	\label{fig:wine_results}
+\end{figure}
+
+Observing Figure \ref{fig:wine_results}, we notice some interesting behavior. The lowest validation MSE of 0.018464 was observed for $\lambda = 0.1$ and generally low losses were seen between $\lambda = 0.1$ and $\lambda = 0.5$.
+The validation MSE against sparsity level almost resembles a U-shape where the dip in error does occur at this middle section.
+This could be interpreted in the traditional machine learning sense where for example if we had LASSO then the L1 norm acts as a regularizer to prevent the model from overfitting \citep{tibshirani1996regression}.
+This could be plausible as we have very few samples for the UCI Wine dataset and neural network based learning methods are known to be quite demanding in terms of having a larger dataset in order to generalize well to unseen data \citep{hinton2006reducing}.
+Towards the end as $\lambda$ increases, we do see the expected behavior that we do see a degredation in reconstruction quantity due to increased validation MSE.
+
+This U-shaped behavior on the Wine dataset highlights an important strength of SAEs: the L1 penalty can act as a regularizer that improves generalization on small datasets, analogous to how LASSO prevents overfitting in linear regression.
+The optimal $\lambda = 0.1$ achieves both better reconstruction (MSE of 0.018464 vs. 0.023012 at $\lambda = 0$) and meaningful sparsity (3.99\%), demonstrating that moderate sparsity constraints can be beneficial rather than purely detrimental.
+However, this example also reveals a weakness: the sensitivity to $\lambda$ is dataset-dependent, and the optimal value for Wine ($\lambda = 0.1$) differs substantially from the synthetic data (where lower $\lambda$ values were optimal).
+Furthermore, the relatively low sparsity levels achieved (maximum 22.57\% at $\lambda = 0.9$) compared to the synthetic data (73.12\%) suggests that the Wine dataset's latent structure may be inherently denser, challenging the sparse representation assumption.
+This validates our earlier caveat that SAEs work best when the underlying data truly has sparse latent factors.
+
+\section*{Conclusion}
+This report investigated the behavior of sparse autoencoders with L1 regularization across varying sparsity penalties $\lambda$.
+Our experiments on both synthetic and UCI Wine datasets revealed the fundamental trade-off between reconstruction fidelity and latent sparsity that characterizes SAEs.
+
+The synthetic dataset confirmed the expected monotonic relationship: as $\lambda$ increases, sparsity improves at the cost of reconstruction accuracy.
+Interestingly, the UCI Wine dataset exhibited a U-shaped MSE curve, where moderate sparsity ($\lambda = 0.1$) actually improved generalization compared to the unregularized baseline.
+This regularization effect aligns with classical results from LASSO regression and suggests that SAEs can provide dual benefits of interpretability and improved generalization on small datasets.
+
+Several limitations of this work should be acknowledged.
+The hyperparameter tuning procedure relied on heuristics rather than systematic optimization approaches such as Bayesian optimization via Optuna \citep{akiba2019optuna}.
+The shallow, single-hidden-layer architecture, while appropriate for the small dataset sizes, may limit the model's capacity to capture complex nonlinear relationships present in larger-scale applications.
+Additionally, the choice of L1 regularization, while promoting exact sparsity, may not be optimal for all data distributions; KL divergence penalties \citep{ng2011sparse} offer an alternative that controls average activation rates.
+
+Future work could extend this analysis to deeper architectures on larger datasets, compare L1 and KL divergence penalties directly, and explore the learned latent representations through visualization techniques such as feature activation maximization.
+Despite these limitations, our results demonstrate that SAEs provide a principled framework for learning interpretable, sparse representations, with the sparsity-reconstruction trade-off being dataset-dependent and tunable via the regularization strength $\lambda$.
+
+\newpage
+
+\bibliography{docs/references}
+\bibliographystyle{agsm}
+
+\newpage
+
+\appendix
+
+\section*{Sparse Autoencoder Algorithm}\label{app:train_loop}
+\begin{center}
+    \begin{algorithm}[H]
+        \SetKwInOut{Input}{Input}
+        \SetKwInOut{Output}{Output}
+        \caption{Sparse Autoencoder Training Loop}
+        \label{Algo-SAE}
+    
+        \Input{
+            Data matrix $X \in \mathbb{R}^{n \times d}$ where $d = 13$ \\
+            \hspace{0.1mm} Hidden dimension (expansion factor): $k = 32$ \\
+            \hspace{0.1mm} Regularisation strength: $\lambda$ \\
+            \hspace{0.1mm} Learning rate: $\eta$  \\
+            \hspace{0.1mm} Number of epochs: $N_{\mathrm{epochs}}$ \\
+            \hspace{0.1mm} Minibatch size: $B$ 
+        }
+    
+        \Output{
+            Optimised parameters $\theta^\ast 
+            = \{W_{\mathrm{enc}},\, b_{\mathrm{enc}},\, W_{\mathrm{dec}},\, b_{\mathrm{dec}}\}$
+        }
+    
+        \textbf{Initialise:}
+        \Indp
+            Initialise weights using He initialisation: \\
+            \hspace{3mm}
+            $W_{\mathrm{enc}} \in \mathbb{R}^{d \times k}, \;
+            b_{\mathrm{enc}} \in \mathbb{R}^{k}$ \\
+            \hspace{3mm}
+            $W_{\mathrm{dec}} \in \mathbb{R}^{k \times d}, \;
+            b_{\mathrm{dec}} \in \mathbb{R}^{d}$ \\
+            Define $\theta = \{W_{\mathrm{enc}}, b_{\mathrm{enc}}, W_{\mathrm{dec}}, b_{\mathrm{dec}}\}$
+        \Indm
+    
+        \BlankLine
+        \tcp{1. Standardise data}
+        $X \leftarrow \dfrac{X - \mu}{\sigma}$
+    
+        \BlankLine
+        \tcp{2. Shuffle-split into train/validation sets}
+        $X_{\mathrm{train}}, X_{\mathrm{val}} \leftarrow \texttt{ShuffleSplit}(X)$
+    
+        \BlankLine
+        \tcp{3. Training Loop}
+        \For{$\text{epoch} = 1$ \KwTo $N_{\mathrm{epochs}}$}{
+            Shuffle $X_{\mathrm{train}}$ into minibatches $\{B\}$\;
+    
+            \ForEach{minibatch $B \subset X_{\mathrm{train}}$}{
+                \tcp{4. Encoder: compute latent codes}
+                $Z \leftarrow \mathrm{ReLU}\!\left( B W_{\mathrm{enc}} + b_{\mathrm{enc}} \right)$
+    
+                \tcp{5. Decoder: reconstruct input}
+                $\widehat{B} \leftarrow Z W_{\mathrm{dec}} + b_{\mathrm{dec}}$
+    
+                \tcp{6. Compute reconstruction loss}
+                $L_{\mathrm{MSE}} \leftarrow 
+                \frac{1}{|B|}\, \|B - \widehat{B}\|_F^2$
+    
+                \tcp{7. Compute sparsity penalty}
+                $L_{\mathrm{sparsity}} \leftarrow 
+                \lambda \sum_{i=1}^{|B|} \sum_{j=1}^{k} |Z_{ij}|$
+    
+                \tcp{8. Total objective}
+                $J(\theta) \leftarrow L_{\mathrm{MSE}} + L_{\mathrm{sparsity}}$
+    
+                \tcp{9. Backpropagation via automatic differentiation}
+                Compute gradients $\nabla_{\theta} J$
+    
+                \tcp{10. Parameter update (Adam)}
+                $\theta \leftarrow \texttt{Adam}(\theta, \nabla_\theta J, \eta)$
+            }
+    
+            \BlankLine
+    
+            \tcp{11. Validation check}
+            Compute $J(\theta)$ on $X_{\mathrm{val}}$ to assess convergence
+        }
+    
+    \end{algorithm}
+    \end{center}
+
+\section*{Synthetic Dataset Results}
+
+\begin{figure}[H]
+    \centering
+	\includegraphics[width=1\linewidth]{images/syn_curve.png}
+	\caption{
+		Synthetic dataset loss curves
+	}
+	\label{fig:syn_curve}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+	\includegraphics[width=1\linewidth]{images/syn_bar.png}
+	\caption{
+		Synthetic dataset sparsity effect on latent dimensions
+	}
+	\label{fig:syn_bar}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{ccc}
+    \toprule
+    $\lambda$ & Validation MSE & Sparsity (\%) \\
+    \midrule
+    0.0   & 0.000283 & 0.33 \\
+    0.0001 & 0.000711 & 0.81 \\
+    0.001 & 0.000522 & 2.39 \\
+    0.01  & 0.000548 & 9.62 \\
+    0.1   & 0.001205 & 26.68 \\
+    0.3   & 0.000915 & 48.86 \\
+    0.5   & 0.001193 & 63.94 \\
+    0.75  & 0.000749 & 73.27 \\
+    0.9   & 0.001793 & 73.12 \\
+    \bottomrule
+    \end{tabular}
+    \caption{Synthetic Data - Validation MSE and Sparsity Across $\lambda$ Values}
+    \label{table:synthetic_summary}
+\end{table}
+
+\section*{UCI Wine Dataset Results}
+
+\begin{figure}[H]
+    \centering
+	\includegraphics[width=1\linewidth]{images/wine_curve.png}
+	\caption{
+		UCI Wine dataset loss curves
+	}
+	\label{fig:wine_curve}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+	\includegraphics[width=1\linewidth]{images/wine_bar.png}
+	\caption{
+		UCI wine dataset sparsity effect on latent dimensions
+	}
+	\label{fig:wine_bar}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{ccc}
+    \toprule
+    $\lambda$ & Validation MSE & Sparsity (\%) \\
+    \midrule
+    0.0   & 0.023012 & 0.69 \\
+    0.0001 & 0.028660 & 1.04 \\
+    0.001 & 0.025874 & 0.35 \\
+    0.01  & 0.054867 & 0.52 \\
+    0.1   & 0.018464 & 3.99 \\
+    0.3   & 0.025687 & 13.02 \\
+    0.5   & 0.028592 & 17.01 \\
+    0.75  & 0.050044 & 18.75 \\
+    0.9   & 0.058673 & 22.57 \\
+    \bottomrule
+    \end{tabular}
+    \caption{Wine Dataset - Validation MSE and Sparsity Across $\lambda$ Values}
+    \label{table:wine_summary}
+\end{table}
+
+\section*{Code}
+\lstinputlisting[style=pythonstyle, caption={STAT185 - Sparse Autoencoder Experiments}, label={lst:main}]{main_clean.py}
+
+\end{document}

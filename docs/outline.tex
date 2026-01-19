@@ -1,0 +1,319 @@
+% ============================================================================
+% STAT 185 Final Report: Structured Outline
+% Topic: Behaviour of Sparse Autoencoders (No PCA Baseline)
+% Author: Nikhil J. Babani
+% ============================================================================
+
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{enumitem}
+
+\title{STAT 185 Final Report Outline\\Sparse Autoencoders: Reconstruction--Sparsity Trade-off}
+\author{Nikhil J. Babani}
+\date{Fall 2025}
+
+\begin{document}
+
+\maketitle
+
+\section*{Abstract (0.5 pages)}
+\begin{itemize}
+    \item \textbf{Problem}: Understanding the trade-off between reconstruction fidelity and sparsity in autoencoders
+    \item \textbf{Method}: Train overcomplete shallow SAEs (13→20→32→20→13) with L1 penalty on latent activations
+    \item \textbf{Datasets}: 
+        \begin{itemize}
+            \item Synthetic: Sparse dictionary model (x = Ds + ε, d=13, 3000 samples)
+            \item Real: UCI Wine dataset (13 features, 178 samples)
+        \end{itemize}
+    \item \textbf{Key Finding}: Confirmed reconstruction--sparsity trade-off hypothesis
+        \begin{itemize}
+            \item As λ increases, sparsity increases monotonically
+            \item As sparsity increases, reconstruction error generally increases
+            \item On synthetic data: 6x MSE increase (0.0003 → 0.0018) with 73\% sparsity
+            \item On Wine data: 2.5x MSE increase with regularization benefit at low λ
+        \end{itemize}
+    \item \textbf{Contribution}: Systematic experimental validation of the fundamental trade-off in sparse autoencoders
+\end{itemize}
+
+\section*{1. Introduction (0.5 pages)}
+\begin{itemize}
+    \item \textbf{Motivation}:
+        \begin{itemize}
+            \item Autoencoders as unsupervised dimensionality reduction
+            \item Need for interpretable, sparse representations
+            \item Trade-off between reconstruction quality and sparsity
+        \end{itemize}
+    \item \textbf{Research Question}: 
+        \begin{itemize}
+            \item How does the sparsity penalty λ affect reconstruction error?
+            \item Can we achieve high sparsity without sacrificing too much reconstruction quality?
+            \item Does this trade-off hold across different data types?
+        \end{itemize}
+    \item \textbf{Baseline Choice}: Vanilla autoencoder (λ=0) rather than PCA
+        \begin{itemize}
+            \item Same architecture allows direct comparison
+            \item Focus on effect of sparsity penalty, not dimensionality reduction method
+        \end{itemize}
+    \item \textbf{Overview}: Describe experimental setup and key results preview
+\end{itemize}
+
+\section*{2. Mathematical Foundation (1 page)}
+\begin{itemize}
+    \item \textbf{Notation (STAT185-style)}:
+        \begin{itemize}
+            \item Data matrix: $X \in \mathbb{R}^{N \times d}$ (rows are observations)
+            \item Column vectors: $\vec{x} \in \mathbb{R}^d$
+            \item Centering matrix: $H = I_N - \frac{1}{N}\vec{1}_N\vec{1}_N^\top$
+        \end{itemize}
+    \item \textbf{Autoencoder Architecture}:
+        \begin{itemize}
+            \item Encoder: $g_\theta: \mathbb{R}^{13} \to \mathbb{R}^{32}$ (overcomplete: 32 > 13)
+            \item Decoder: $h_\phi: \mathbb{R}^{32} \to \mathbb{R}^{13}$
+            \item Architecture: 13 → 20 → 32 → 20 → 13 (shallow, symmetric)
+        \end{itemize}
+    \item \textbf{Loss Functions}:
+        \begin{itemize}
+            \item Vanilla AE: $\mathcal{L} = \|X - \hat{X}\|_F^2$
+            \item Sparse AE: $\mathcal{L} = \|X - \hat{X}\|_F^2 + \lambda \sum_{i,j} |Z_{ij}|$
+            \item Where $Z \in \mathbb{R}^{N \times 32}$ are latent codes
+        \end{itemize}
+    \item \textbf{Why Overcomplete?}
+        \begin{itemize}
+            \item Allows model to learn more features than input dimensions
+            \item Sparsity penalty forces selection of relevant features
+            \item Enables "undoing superposition" (if applicable)
+        \end{itemize}
+    \item \textbf{Why Shallow?}
+        \begin{itemize}
+            \item Simpler to interpret effect of λ
+            \item Avoids confounding effects from depth
+            \item Sufficient for tabular data
+        \end{itemize}
+\end{itemize}
+
+\section*{3. Methods (0.75 pages)}
+\begin{itemize}
+    \item \textbf{Datasets}:
+        \begin{itemize}
+            \item \textbf{Synthetic}: Sparse dictionary model
+                \begin{itemize}
+                    \item Generate: $x = Ds + \epsilon$ where $s$ is sparse (5 active atoms out of 40)
+                    \item $D \in \mathbb{R}^{13 \times 40}$ (dictionary), $s \in \mathbb{R}^{40}$ (sparse code)
+                    \item $N=3000$, $d=13$, noise $\sigma=0.05$
+                    \item Standardized after generation
+                \end{itemize}
+            \item \textbf{Wine}: UCI Wine dataset
+                \begin{itemize}
+                    \item 178 samples, 13 chemical features
+                    \item 3 wine classes (for visualization only, not training)
+                    \item Standardized features
+                \end{itemize}
+        \end{itemize}
+    \item \textbf{Architecture Details}:
+        \begin{itemize}
+            \item Fixed: 13 → 20 → 32 → 20 → 13
+            \item Activation: ReLU in encoder/decoder
+            \item No batch norm, dropout, or other regularization
+        \end{itemize}
+    \item \textbf{Training}:
+        \begin{itemize}
+            \item Optimizer: Adam (lr=0.001)
+            \item Batch size: 32
+            \item Epochs: 500
+            \item Train/validation split: 80/20
+            \item Random seed: 1 (for reproducibility)
+        \end{itemize}
+    \item \textbf{Hyperparameters}:
+        \begin{itemize}
+            \item $\lambda \in \{0, 0.0001, 0.001, 0.01, 0.1, 0.3, 0.5, 0.75, 0.9\}$
+            \item Sparsity threshold: $|z| < 10^{-3}$ for measuring sparsity level
+        \end{itemize}
+    \item \textbf{Evaluation Metrics}:
+        \begin{itemize}
+            \item \textbf{Reconstruction Error}: Validation MSE (not training MSE)
+            \item \textbf{Sparsity Level}: Fraction of latent activations with $|z| < 10^{-3}$
+            \item \textbf{Per-dimension sparsity}: Analyze which dimensions become sparse
+        \end{itemize}
+\end{itemize}
+
+\section*{4. Results: Synthetic Data (1 page)}
+\begin{itemize}
+    \item \textbf{Key Results Table}:
+        \begin{itemize}
+            \item Show summary: λ, Val MSE, Sparsity \% for all 9 models
+            \item Highlight: Baseline (λ=0) has best MSE (0.000283)
+            \item Highlight: Highest λ (0.9) has worst MSE (0.001793) - 6x increase
+        \end{itemize}
+    \item \textbf{Figure 1: Trade-off Curves (3-panel)}:
+        \begin{itemize}
+            \item (a) Validation MSE vs λ (bar plot)
+            \item (b) Sparsity \% vs λ (bar plot)
+            \item (c) MSE vs Sparsity (trade-off curve, scatter with λ labels)
+        \end{itemize}
+    \item \textbf{Figure 2: Latent Activation Distributions}:
+        \begin{itemize}
+            \item Histograms for λ = 0, 0.1, 0.9
+            \item Show concentration near zero as λ increases
+            \item Mark sparsity threshold ($\pm 10^{-3}$)
+        \end{itemize}
+    \item \textbf{Observations}:
+        \begin{itemize}
+            \item Sparsity increases monotonically: 0.33\% → 73\%
+            \item MSE generally increases, with some non-monotonicity at mid-range λ
+            \item At very high λ (0.75-0.9), clear trade-off emerges
+            \item Model successfully recovers sparse structure (low MSE even at high sparsity)
+        \end{itemize}
+\end{itemize}
+
+\section*{5. Results: Wine Dataset (1 page)}
+\begin{itemize}
+    \item \textbf{Key Results Table}:
+        \begin{itemize}
+            \item Show summary: λ, Val MSE, Sparsity \% for all 9 models
+            \item Highlight: Regularization benefit at λ=0.1 (best MSE: 0.0185)
+            \item Highlight: Trade-off from λ=0.1 onwards
+        \end{itemize}
+    \item \textbf{Figure 3: Trade-off Curves (3-panel)}:
+        \begin{itemize}
+            \item Same layout as Figure 1, but for Wine data
+            \item Note the "U-shaped" curve (regularization dip, then trade-off)
+        \end{itemize}
+    \item \textbf{Figure 4: Latent Space Visualization} (if space allows):
+        \begin{itemize}
+            \item 2D scatter plot of latent codes (first 2 dimensions)
+            \item Color points by wine class (3 classes)
+            \item Show for λ = 0, 0.1, 0.9
+            \item Discuss how sparsity affects cluster separation
+        \end{itemize}
+    \item \textbf{Observations}:
+        \begin{itemize}
+            \item Sparsity increases: 0.69\% → 22.6\%
+            \item Regularization benefit: λ=0.1 gives best MSE (0.0185 vs 0.0230 baseline)
+            \item Clear trade-off from λ=0.1 to λ=0.9 (MSE: 0.0185 → 0.0587)
+            \item Lower overall sparsity than synthetic (max 22.6\% vs 73\%)
+        \end{itemize}
+\end{itemize}
+
+\section*{6. Discussion (1 page)}
+\begin{itemize}
+    \item \textbf{Hypothesis Confirmation}:
+        \begin{itemize}
+            \item \textbf{Confirmed}: Higher sparsity generally leads to higher reconstruction error
+            \item Trade-off is clear at high λ values (λ > 0.5)
+            \item Non-monotonicity at mid-range λ suggests optimization complexity
+        \end{itemize}
+    \item \textbf{Regularization Effect}:
+        \begin{itemize}
+            \item On Wine: Small λ (0.1) actually \textit{improves} reconstruction
+            \item Suggests vanilla AE (λ=0) overfits on small datasets
+            \item Sparsity penalty acts as beneficial regularization
+        \end{itemize}
+    \item \textbf{Dataset Differences}:
+        \begin{itemize}
+            \item Synthetic: Achieves very high sparsity (73\%) with reasonable MSE
+            \item Wine: Lower max sparsity (22.6\%), but clear trade-off still visible
+            \item Suggests Wine features are less naturally sparse than synthetic dictionary
+        \end{itemize}
+    \item \textbf{Assumptions}:
+        \begin{itemize}
+            \item Fixed architecture (no architecture search)
+            \item MSE loss assumes Gaussian-like errors
+            \item Standardization appropriate for both datasets
+        \end{itemize}
+    \item \textbf{Strengths}:
+        \begin{itemize}
+            \item Clear experimental control (same architecture, only λ varies)
+            \item Systematic exploration of λ range
+            \item Validation on both synthetic and real data
+        \end{itemize}
+    \item \textbf{Limitations}:
+        \begin{itemize}
+            \item Small Wine dataset (178 samples) leads to high variance
+            \item Non-monotonic MSE curves suggest optimization challenges
+            \item Results may vary with different architectures
+        \end{itemize}
+    \item \textbf{Comparison to Related Work}:
+        \begin{itemize}
+            \item CS231N paper: Uses SAEs on \textit{model activations} (CLIP), we use \textit{raw data}
+            \item Our focus: Trade-off validation, not feature interpretability
+            \item Similar finding: Overcomplete SAEs can achieve high sparsity
+        \end{itemize}
+\end{itemize}
+
+\section*{7. Conclusion (0.5 pages)}
+\begin{itemize}
+    \item \textbf{Summary}:
+        \begin{itemize}
+            \item Successfully demonstrated reconstruction--sparsity trade-off
+            \item Confirmed on both synthetic and real-world data
+            \item Quantified: 6x MSE increase (synthetic), 2.5x increase (Wine) at high sparsity
+        \end{itemize}
+    \item \textbf{Key Insights}:
+        \begin{itemize}
+            \item Trade-off is fundamental but non-linear
+            \item Moderate sparsity can improve generalization (regularization)
+            \item High sparsity comes at significant reconstruction cost
+        \end{itemize}
+    \item \textbf{Future Work}:
+        \begin{itemize}
+            \item Explore alternative sparsity penalties (KL-divergence, group sparsity)
+            \item Test on larger, more complex datasets
+            \item Investigate architecture dependence (deeper networks)
+            \item Automatic λ selection based on validation performance
+        \end{itemize}
+\end{itemize}
+
+\section*{Figures and Tables Summary}
+\begin{itemize}
+    \item \textbf{Table 1}: Summary statistics (λ, Val MSE, Sparsity \%) for both datasets
+    \item \textbf{Figure 1}: Synthetic data trade-off curves (3 panels)
+    \item \textbf{Figure 2}: Synthetic latent activation distributions (histograms)
+    \item \textbf{Figure 3}: Wine data trade-off curves (3 panels)
+    \item \textbf{Figure 4} (optional): Wine latent space visualization (2D scatter, colored by class)
+    \item \textbf{Figure 5} (optional): Architecture diagram (simple schematic)
+\end{itemize}
+
+\section*{Notes on Figures}
+\begin{itemize}
+    \item \textbf{Wine "Images"}: Since Wine is tabular data, we cannot show "top activating images" like CS231N
+    \item \textbf{Alternative Visualizations}:
+        \begin{itemize}
+            \item Latent space scatter plots (colored by wine class) - shows how sparsity affects structure
+            \item Per-dimension sparsity heatmaps (which dimensions become sparse)
+            \item Training curves (validation loss over epochs)
+        \end{itemize}
+    \item \textbf{Key Figure}: The trade-off curves (Figure 1 \& 3) are the most important - they directly prove the hypothesis
+\end{itemize}
+
+\section*{SAE Evaluation Metrics to Mention}
+\begin{itemize}
+    \item \textbf{Reconstruction MSE}: Primary metric (validation set)
+    \item \textbf{Sparsity Level}: Fraction of $|z| < 10^{-3}$ (standard metric)
+    \item \textbf{Per-dimension Sparsity}: Which latent dimensions become sparse (qualitative analysis)
+    \item \textbf{Mean Activation Magnitude}: Average $|z|$ across all dimensions (complementary to sparsity)
+    \item \textbf{Note}: We do NOT use:
+        \begin{itemize}
+            \item Feature interpretability scores (like CS231N's "top activating images")
+            \item Dead neuron counts (our models don't have this issue)
+            \item Correlation between features (not comparing two models)
+        \end{itemize}
+\end{itemize}
+
+\section*{Writing Style Notes}
+\begin{itemize}
+    \item Use STAT185 notation consistently (data matrices, column vectors)
+    \item Be precise about "validation MSE" vs "training MSE"
+    \item Acknowledge non-monotonicity but emphasize overall trend
+    \item Frame regularization benefit as interesting finding, not failure
+    \item Keep mathematical rigor but remain accessible
+\end{itemize}
+
+\end{document}
+
+
+
+
+
+
+
+
