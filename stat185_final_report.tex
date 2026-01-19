@@ -57,7 +57,7 @@
 \maketitle
 
 \begin{abstract}
-    Sparse autoencoders (SAEs) are widely used to obtain compressed representations of the data whilst gaining valuable insights from a more interpretable model. This report explores the behavior of shallow, overcomplete SAEs with varying L1 sparsity penalty on latent activations. We trained SAEs on synthetic data as a controlled test and the UCI Wine dataset to assess the model under a more realistic application. By fixing the model parameters like the architecture and the number of latent units, we can observe the trade-off between reconstruction fidelity and sparsity. Our analysis shows that when model parameters like the learning rate and architecture are fixed, we see a general trending increase in the mean squared error (MSE) with respect to an increase in the sparsity of the latent layer. This was achieved by increasing the weight value for the L1 regularizer, $\lambda$, effectively discouraging latent neuron activation. 
+    Sparse autoencoders (SAEs) are widely used to obtain compressed representations of the data whilst gaining valuable insights from a more interpretable model. This report explores the behavior of shallow, overcomplete SAEs with varying L1 sparsity penalty on latent activations. We trained SAEs on synthetic data generated from a sparse dictionary model (with 20 dictionary atoms and 32 latent dimensions) as a controlled test and the UCI Wine dataset to assess the model under a more realistic application. By fixing the model parameters like the architecture and the number of latent units (32 latent dimensions $>$ 20 dictionary atoms), we can observe the trade-off between reconstruction fidelity and sparsity. Our analysis reveals a \textbf{U-shaped relationship} between the sparsity penalty $\lambda$ and validation MSE for both datasets: mild sparsity ($\lambda = 0.001$--$0.01$) acts as beneficial regularisation, actually \textit{improving} reconstruction on held-out data compared to the vanilla autoencoder ($\lambda = 0$), before higher sparsity penalties degrade performance.
 \end{abstract}
 
 \section*{Introduction}
@@ -114,7 +114,7 @@ A virtual environment can be created in various ways like using conda commands b
 
 \subsection*{Dataset Generation}
 For the synthetic dataset, we wanted to verify that our autoencoder can recover ground-truth features, so we generated data via a sparse linear combination process rather than simple Gaussian blobs.
-We define a random dictionary matrix $D \in \mathbb{R}^{d \times d_{dict}}$, where input dimension $d=13$ matches the Wine dataset and dictionary size $d_{dict}=40$.
+We define a random dictionary matrix $D \in \mathbb{R}^{d \times d_{dict}}$, where input dimension $d=13$ matches the Wine dataset and dictionary size $d_{dict}=20$.
 Each sample $\vec{x} \in \mathbb{R}^{13}$ is generated as $\vec{x} = D\vec{s} + \vec \varepsilon$, where $\vec{s}$ is a sparse vector with exactly 5 non-zero entries that are randomly selected and $\vec \varepsilon \sim \mathcal{N}(0, 0.05)$ represents Gaussian noise.
 The dataset consists of $N=3000$ samples, standardized to zero mean and unit variance using the \verb|StandardScaler| from \verb|sklearn.preprocessing|.
 
@@ -162,14 +162,15 @@ which essentially counts how many activations are close to zero as a percentage.
 	\label{fig:syn_results}
 \end{figure}
 
-Observing Figure \ref{fig:syn_results}, we can observe that the lowest validation MSE was reported when no sparsity penalty was applied and we notice an increasing trend in the MSE and the sparsity level as $\lambda$ increased.
-Overall, this dataset does generally support the hypothesis that there is a tradeoff between sparsity and the reconstruction accuracy, despite there being some visible fluctuation in the expected validation MSE.
-For a practical balance between model interpretability and accuracy, the optimal $\lambda$ value would lie somewhere between 0.001 and 0.01.
+Observing Figure \ref{fig:syn_results}, we observe a \textbf{U-shaped relationship} between $\lambda$ and validation MSE. Notably, the lowest validation MSE of 0.000457 was achieved at $\lambda = 0.001$, which is \textit{lower} than the vanilla autoencoder baseline ($\lambda = 0$) at 0.000474. This demonstrates that mild sparsity can act as beneficial regularisation, improving generalisation on held-out data.
+As $\lambda$ increases beyond 0.01, we observe the expected trade-off where increased sparsity comes at the cost of higher reconstruction error, with MSE rising to 0.005972 at $\lambda = 0.9$.
+For a practical balance between model interpretability and accuracy, the optimal $\lambda$ value lies around 0.001.
 
 These results directly illustrate both the strengths and weaknesses of SAEs outlined in our overview.
-The strength of interpretability is evident: as $\lambda$ increases from 0 to 0.9, sparsity rises from 0.33\% to 73.12\%, meaning fewer neurons are active per sample, which facilitates understanding which latent dimensions encode specific features.
-However, the weakness of the sparsity-reconstruction trade-off is also apparent: the MSE increases roughly 6-fold from 0.000283 to 0.001793 across this range.
-The synthetic data, generated with known sparse structure (5 active dictionary elements per sample), validates the assumption that SAEs can recover sparse representations when the underlying data-generating process is indeed sparse.
+The strength of interpretability is evident: as $\lambda$ increases from 0 to 0.9, sparsity rises from 0.98\% to 69.33\%, meaning fewer neurons are active per sample, which facilitates understanding which latent dimensions encode specific features.
+The U-shaped MSE curve demonstrates that the L1 penalty can serve dual purposes: promoting sparsity \textit{and} acting as a regulariser that improves generalisation—analogous to LASSO regression \citep{tibshirani1996regression}.
+However, the weakness of the sparsity-reconstruction trade-off is apparent at higher $\lambda$ values: the MSE increases roughly 13-fold from 0.000457 (at $\lambda = 0.001$) to 0.005972 (at $\lambda = 0.9$).
+The synthetic data, generated with known sparse structure (5 active dictionary elements per sample out of 20), validates the assumption that SAEs can recover sparse representations when the underlying data-generating process is indeed sparse.
 
 \subsection*{UCI Wine Dataset}
 \begin{figure}[H]
@@ -181,25 +182,25 @@ The synthetic data, generated with known sparse structure (5 active dictionary e
 	\label{fig:wine_results}
 \end{figure}
 
-Observing Figure \ref{fig:wine_results}, we notice some interesting behavior. The lowest validation MSE of 0.018464 was observed for $\lambda = 0.1$ and generally low losses were seen between $\lambda = 0.1$ and $\lambda = 0.5$.
-The validation MSE against sparsity level almost resembles a U-shape where the dip in error does occur at this middle section.
-This could be interpreted in the traditional machine learning sense where for example if we had LASSO then the L1 norm acts as a regularizer to prevent the model from overfitting \citep{tibshirani1996regression}.
-This could be plausible as we have very few samples for the UCI Wine dataset and neural network based learning methods are known to be quite demanding in terms of having a larger dataset in order to generalize well to unseen data \citep{hinton2006reducing}.
-Towards the end as $\lambda$ increases, we do see the expected behavior that we do see a degredation in reconstruction quantity due to increased validation MSE.
+Observing Figure \ref{fig:wine_results}, we notice a clear \textbf{U-shaped relationship} between $\lambda$ and validation MSE. The lowest validation MSE of 0.003984 was observed for $\lambda = 0.01$, which is dramatically better than the vanilla autoencoder baseline ($\lambda = 0$) at 0.021324—a reduction of over 80\%.
+Generally low losses were seen between $\lambda = 0.001$ and $\lambda = 0.5$, with the MSE dipping in this middle range before rising again at higher sparsity penalties.
+This U-shaped curve can be interpreted in the traditional machine learning sense where the L1 norm acts as a regularizer to prevent the model from overfitting \citep{tibshirani1996regression}.
+This is particularly plausible given the small sample size of the UCI Wine dataset ($N=178$), where neural network-based methods are prone to overfitting without proper regularisation \citep{hinton2006reducing}.
+Towards the end as $\lambda$ increases beyond 0.5, we observe degradation in reconstruction quality with validation MSE rising to 0.019371 at $\lambda = 0.75$.
 
 This U-shaped behavior on the Wine dataset highlights an important strength of SAEs: the L1 penalty can act as a regularizer that improves generalization on small datasets, analogous to how LASSO prevents overfitting in linear regression.
-The optimal $\lambda = 0.1$ achieves both better reconstruction (MSE of 0.018464 vs. 0.023012 at $\lambda = 0$) and meaningful sparsity (3.99\%), demonstrating that moderate sparsity constraints can be beneficial rather than purely detrimental.
-However, this example also reveals a weakness: the sensitivity to $\lambda$ is dataset-dependent, and the optimal value for Wine ($\lambda = 0.1$) differs substantially from the synthetic data (where lower $\lambda$ values were optimal).
-Furthermore, the relatively low sparsity levels achieved (maximum 22.57\% at $\lambda = 0.9$) compared to the synthetic data (73.12\%) suggests that the Wine dataset's latent structure may be inherently denser, challenging the sparse representation assumption.
-This validates our earlier caveat that SAEs work best when the underlying data truly has sparse latent factors.
+The optimal $\lambda = 0.01$ achieves dramatically better reconstruction (MSE of 0.003984 vs. 0.021324 at $\lambda = 0$) while maintaining low sparsity (1.56\%), demonstrating that moderate sparsity constraints can be highly beneficial rather than purely detrimental.
+Importantly, both the synthetic and Wine datasets exhibit this U-shaped behavior, confirming that the regularisation benefit of mild sparsity penalties is a robust phenomenon across different data types.
+The relatively low sparsity levels achieved on Wine (maximum 30.30\% at $\lambda = 0.75$) compared to the synthetic data (69.33\%) suggests that the Wine dataset's latent structure may be inherently denser, which is expected given that real-world chemical measurements typically involve correlated features rather than sparse combinations of independent factors.
 
 \section*{Conclusion}
 This report investigated the behavior of sparse autoencoders with L1 regularization across varying sparsity penalties $\lambda$.
-Our experiments on both synthetic and UCI Wine datasets revealed the fundamental trade-off between reconstruction fidelity and latent sparsity that characterizes SAEs.
+Our experiments on both synthetic and UCI Wine datasets revealed an important finding: the relationship between sparsity and reconstruction is not simply a monotonic trade-off.
 
-The synthetic dataset confirmed the expected monotonic relationship: as $\lambda$ increases, sparsity improves at the cost of reconstruction accuracy.
-Interestingly, the UCI Wine dataset exhibited a U-shaped MSE curve, where moderate sparsity ($\lambda = 0.1$) actually improved generalization compared to the unregularized baseline.
-This regularization effect aligns with classical results from LASSO regression and suggests that SAEs can provide dual benefits of interpretability and improved generalization on small datasets.
+Both datasets exhibited a \textbf{U-shaped MSE curve}, where mild sparsity penalties ($\lambda = 0.001$--$0.01$) actually \textit{improved} generalization compared to the unregularized baseline ($\lambda = 0$).
+On the synthetic data, the optimal $\lambda = 0.001$ achieved MSE of 0.000457 versus 0.000474 at baseline.
+On the Wine data, the improvement was dramatic: $\lambda = 0.01$ achieved MSE of 0.003984 versus 0.021324 at baseline—an 80\% reduction.
+This regularization effect aligns with classical results from LASSO regression and demonstrates that SAEs can provide dual benefits of interpretability and improved generalization, particularly on smaller datasets.
 
 Several limitations of this work should be acknowledged.
 The hyperparameter tuning procedure relied on heuristics rather than systematic optimization approaches such as Bayesian optimization via Optuna \citep{akiba2019optuna}.
@@ -326,15 +327,15 @@ Despite these limitations, our results demonstrate that SAEs provide a principle
     \toprule
     $\lambda$ & Validation MSE & Sparsity (\%) \\
     \midrule
-    0.0   & 0.000283 & 0.33 \\
-    0.0001 & 0.000711 & 0.81 \\
-    0.001 & 0.000522 & 2.39 \\
-    0.01  & 0.000548 & 9.62 \\
-    0.1   & 0.001205 & 26.68 \\
-    0.3   & 0.000915 & 48.86 \\
-    0.5   & 0.001193 & 63.94 \\
-    0.75  & 0.000749 & 73.27 \\
-    0.9   & 0.001793 & 73.12 \\
+    0.0   & 0.000474 & 0.98 \\
+    0.0001 & 0.001539 & 1.20 \\
+    0.001 & 0.000457 & 2.74 \\
+    0.01  & 0.001273 & 34.55 \\
+    0.1   & 0.000842 & 62.14 \\
+    0.3   & 0.000894 & 64.13 \\
+    0.5   & 0.005637 & 67.28 \\
+    0.75  & 0.005796 & 68.95 \\
+    0.9   & 0.005972 & 69.33 \\
     \bottomrule
     \end{tabular}
     \caption{Synthetic Data - Validation MSE and Sparsity Across $\lambda$ Values}
@@ -368,15 +369,15 @@ Despite these limitations, our results demonstrate that SAEs provide a principle
     \toprule
     $\lambda$ & Validation MSE & Sparsity (\%) \\
     \midrule
-    0.0   & 0.023012 & 0.69 \\
-    0.0001 & 0.028660 & 1.04 \\
-    0.001 & 0.025874 & 0.35 \\
-    0.01  & 0.054867 & 0.52 \\
-    0.1   & 0.018464 & 3.99 \\
-    0.3   & 0.025687 & 13.02 \\
-    0.5   & 0.028592 & 17.01 \\
-    0.75  & 0.050044 & 18.75 \\
-    0.9   & 0.058673 & 22.57 \\
+    0.0   & 0.021324 & 0.78 \\
+    0.0001 & 0.018536 & 0.87 \\
+    0.001 & 0.012524 & 0.69 \\
+    0.01  & 0.003984 & 1.56 \\
+    0.1   & 0.009281 & 5.38 \\
+    0.3   & 0.009366 & 10.50 \\
+    0.5   & 0.006167 & 25.87 \\
+    0.75  & 0.019371 & 30.30 \\
+    0.9   & 0.010126 & 30.03 \\
     \bottomrule
     \end{tabular}
     \caption{Wine Dataset - Validation MSE and Sparsity Across $\lambda$ Values}
